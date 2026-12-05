@@ -2,9 +2,9 @@ namespace DgDevelopment.Identity.Infrastructure.Data;
 
 using DgDevelopment.Identity.Domain.Repositories;
 using DgDevelopment.Identity.Domain.Services;
-using DgDevelopment.Identity.Infrastructure.Notifications;
 using DgDevelopment.Identity.Infrastructure.Repositories;
 using DgDevelopment.Identity.Infrastructure.Security;
+using DgDevelopment.Notifications.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

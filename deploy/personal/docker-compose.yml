@@ -66,6 +66,15 @@ services:
       # the plain-HTTP connection nginx itself makes on the Docker network. Empty/unset is a no-op
       # (no reverse proxy - local dev, Aspire, or LAN-only access straight at :8081).
       TrustedProxySubnet: ${TRUSTED_PROXY_SUBNET}
+      # SmtpNotificationService (DgDevelopment.Notifications.Abstractions) - logs instead of sending
+      # when Email__Host/Email__From are unset, so this is safe to leave blank until a real mailbox
+      # is configured. See .env.example's comments for Aruba-specific values.
+      Email__Host: ${EMAIL_HOST:-}
+      Email__Port: ${EMAIL_PORT:-587}
+      Email__From: ${EMAIL_FROM:-}
+      Email__Username: ${EMAIL_USERNAME:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
+      Email__EnableSsl: ${EMAIL_ENABLE_SSL:-true}
     volumes:
       - admin-client-config:/shared
     ports:
