@@ -9,6 +9,7 @@ using DgDevelopment.Identity.Domain.Repositories;
 using DgDevelopment.Identity.Domain.Services;
 using DgDevelopment.Identity.Domain.ValueObjects;
 using DgDevelopment.Identity.Server.Models;
+using DgDevelopment.Notifications.Abstractions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
