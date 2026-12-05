@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.3.0...server-v0.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* resolve cross-spawn and ws Dependabot alerts via npm overrides ([#201](https://github.com/dgastaldo/DgDevelopment.Identity/issues/201)) ([a001609](https://github.com/dgastaldo/DgDevelopment.Identity/commit/a001609b05549cd14af403ca56a7e907534f74b6))
+
 ## [0.3.0](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.2.1...server-v0.3.0) (2026-11-21)
 
 

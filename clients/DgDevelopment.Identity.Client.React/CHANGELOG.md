@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/dgastaldo/DgDevelopment.Identity/compare/client-react-v0.1.2...client-react-v0.1.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* resolve cross-spawn and ws Dependabot alerts via npm overrides ([#201](https://github.com/dgastaldo/DgDevelopment.Identity/issues/201)) ([a001609](https://github.com/dgastaldo/DgDevelopment.Identity/commit/a001609b05549cd14af403ca56a7e907534f74b6))
+
 ## [0.1.2](https://github.com/dgastaldo/DgDevelopment.Identity/compare/client-react-v0.1.1...client-react-v0.1.2) (2026-11-21)
 
 
