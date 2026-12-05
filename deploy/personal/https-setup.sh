@@ -44,7 +44,11 @@ fi
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'identity https: %s\n' "$*" >&2; exit "${2:-1}"; }
-need() { command -v "$1" >/dev/null 2>&1 || fail "'$1' is not installed. $2" 3; }
+need() {
+  need_command="$1"
+  need_hint="$2"
+  command -v "${need_command}" >/dev/null 2>&1 || fail "'${need_command}' is not installed. ${need_hint}" 3
+}
 systemd_running() { [ -d /run/systemd/system ] || [ -n "${IDENTITY_HTTPS_ROOT:-}" ]; }
 
 usage() {
