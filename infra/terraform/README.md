@@ -41,10 +41,12 @@ push-MFA E2E test that needs it actually gets written.
 
 1. **State backend storage account** — Terraform's own state has to live somewhere before Terraform
    can run. Create by hand (Azure Portal or `az cli`, once): a resource group
-   `dgdevelopment-identity-tfstate`, a Storage Account inside it (name must be globally unique —
-   `dgdevidentitytfstate` is a placeholder, adjust in every `versions.tf` if taken), and a blob
-   container `tfstate` inside that account. Each environment gets its own state file (`key =
-   "<env>.tfstate"`) in the same container — no cross-environment locking conflicts.
+   `rg-terraform`, a Storage Account inside it named `dgdevterraformstates` (must be globally
+   unique — adjust in every `versions.tf` if taken), and a blob container `identity-tfstate` inside
+   that account. Each environment gets its own state file (`key = "<env>.tfstate"`) in the same
+   container — no cross-environment locking conflicts. `rg-terraform`/`dgdevterraformstates` are
+   shared infrastructure, not specific to this repo — a sibling project's own state could live in a
+   different container in the same storage account, or its own storage account, as needed.
 2. **CI → Azure OIDC identity** — one Azure AD App Registration (Entra ID → App registrations →
    New registration), with a **Federated Credential** scoped to this repo + the branch that runs
    `terraform apply` for each environment (GitHub Actions OIDC, subject

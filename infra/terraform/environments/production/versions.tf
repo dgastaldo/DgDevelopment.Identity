@@ -13,9 +13,9 @@ terraform {
   }
 
   backend "azurerm" {
-    resource_group_name  = "dgdevelopment-identity-tfstate"
-    storage_account_name = "dgdevidentitytfstate"
-    container_name       = "tfstate"
+    resource_group_name  = "rg-terraform"
+    storage_account_name = "dgdevterraformstates"
+    container_name       = "identity-tfstate"
     key                  = "production.tfstate"
     use_oidc             = true
   }
