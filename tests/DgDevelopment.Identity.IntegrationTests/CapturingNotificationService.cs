@@ -1,7 +1,7 @@
 namespace DgDevelopment.Identity.IntegrationTests;
 
 using System.Collections.Concurrent;
-using DgDevelopment.Identity.Domain.Services;
+using DgDevelopment.Notifications.Abstractions;
 
 /// <summary>
 /// Replaces the real <see cref="INotificationService"/> in tests: captures the body of the last

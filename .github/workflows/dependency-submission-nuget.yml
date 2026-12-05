@@ -37,6 +37,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
 
       - name: Restore every project except the MAUI client
+        env:
+          NUGET_GITHUB_TOKEN: ${{ secrets.NUGET_GITHUB_TOKEN }}
         run: |
           find . -type f \( -name "*.csproj" -o -name "*.sln" \) \
             -not -path "./clients/DgDevelopment.Identity.Client.Maui/*" \
