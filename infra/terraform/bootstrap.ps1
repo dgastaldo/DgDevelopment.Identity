@@ -63,10 +63,11 @@ if ($SetGitHubSecrets -and -not (Test-CommandExists "gh")) {
     exit 1
 }
 
-try {
-    az account show --output none
-}
-catch {
+# az is a native executable: a non-zero exit code does NOT raise a PowerShell terminating error on
+# its own (unlike a cmdlet), so every check below tests $LASTEXITCODE explicitly instead of relying
+# on try/catch around the az call.
+az account show --output none 2>$null
+if ($LASTEXITCODE -ne 0) {
     Write-Error "Not logged in. Run: az login"
     exit 1
 }
@@ -104,25 +105,38 @@ else {
     Write-Host "Reusing existing app registration $AppName ($AppId)"
 }
 
-$spExists = $true
-try { az ad sp show --id $AppId --output none } catch { $spExists = $false }
-if (-not $spExists) {
+az ad sp show --id $AppId --output none 2>$null
+if ($LASTEXITCODE -ne 0) {
     az ad sp create --id $AppId --output none
 }
 
+# Passed as a temp JSON file (--parameters "@path"), not an inline string: PowerShell's argument
+# quoting to a native executable mangles embedded double quotes (see
+# https://github.com/Azure/azure-cli/blob/dev/doc/quoting-issues-with-powershell.md) - az then sees
+# the JSON with its quotes stripped and fails to parse it, even though the command appears to run.
 foreach ($branch in $BranchEnvironments.Keys) {
     $credentialName = "github-$branch"
     $subject = "repo:${Repo}:ref:refs/heads/$branch"
     $existing = az ad app federated-credential list --id $AppId --query "[?name=='$credentialName'].name" -o tsv
     if ([string]::IsNullOrWhiteSpace($existing)) {
-        $params = @{
-            name      = $credentialName
-            issuer    = "https://token.actions.githubusercontent.com"
-            subject   = $subject
-            audiences = @("api://AzureADTokenExchange")
-        } | ConvertTo-Json -Compress
-        az ad app federated-credential create --id $AppId --parameters $params --output none
-        Write-Host "Federated credential $credentialName created ($subject)"
+        $tempFile = New-TemporaryFile
+        try {
+            @{
+                name      = $credentialName
+                issuer    = "https://token.actions.githubusercontent.com"
+                subject   = $subject
+                audiences = @("api://AzureADTokenExchange")
+            } | ConvertTo-Json | Set-Content -Path $tempFile -Encoding utf8NoBOM
+            az ad app federated-credential create --id $AppId --parameters "@$tempFile" --output none
+            if ($LASTEXITCODE -ne 0) {
+                Write-Error "Failed to create federated credential $credentialName"
+                exit 1
+            }
+            Write-Host "Federated credential $credentialName created ($subject)"
+        }
+        finally {
+            Remove-Item -Path $tempFile -ErrorAction SilentlyContinue
+        }
     }
     else {
         Write-Host "Federated credential $credentialName already exists"
