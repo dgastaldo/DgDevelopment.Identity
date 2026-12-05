@@ -56,7 +56,8 @@ public sealed class UsersController(
         ArgumentNullException.ThrowIfNull(request);
         try
         {
-            var user = await userService.CreateAsync(request.Username, request.Password, request.Email, request.IsSystemAccount, tenantContext.TenantId, ct).ConfigureAwait(false);
+            // isSystemAccount is always false here - see CreateUserRequest's comment.
+            var user = await userService.CreateAsync(request.Username, request.Password, request.Email, isSystemAccount: false, tenantContext.TenantId, ct).ConfigureAwait(false);
             await auditService.RecordAsync(new AuditEvent("user.create", AuditOutcome.Success, tenantContext.TenantId, TargetId: user.Id.ToString(), TargetType: "user"), ct).ConfigureAwait(false);
             return CreatedAtAction(nameof(GetUserById), new { id = user.Id }, UserResponse.From(user));
         }
@@ -80,6 +81,16 @@ public sealed class UsersController(
     [RequirePermission("identity-platform.user.update")]
     public Task<IActionResult> UnlockUser(Guid id, [FromQuery] bool allTenants, CancellationToken ct)
         => MutateAsync(id, "user.unlock", allTenants, canSeeAllTenants => userService.SetLockAsync(id, false, tenantContext.TenantId, canSeeAllTenants, ct), ct);
+
+    // Admin-assisted MFA recovery, for a privileged user locked out of their own device + backup
+    // codes - never for a system account (MutateAsync maps EnsureNotSystemAccount's
+    // InvalidOperationException to 403). The SuperAdmin has no other admin above it to grant this
+    // through the web at all; its break-glass is the server's "reset-mfa" CLI command instead
+    // (Commands/ResetMfaCommand.cs), reachable only with shell access to the host.
+    [HttpPost("{id:guid}/mfa/reset")]
+    [RequirePermission("identity-platform.user.update")]
+    public Task<IActionResult> ResetMfa(Guid id, [FromQuery] bool allTenants, CancellationToken ct)
+        => MutateAsync(id, "user.reset-mfa", allTenants, canSeeAllTenants => userService.ResetMfaAsync(id, tenantContext.TenantId, canSeeAllTenants, ct), ct);
 
     [HttpPost("{id:guid}/reset-password")]
     [RequirePermission("identity-platform.user.update")]
