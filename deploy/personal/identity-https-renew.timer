@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the HTTPS certificates of idp./identity-admin.homenet.dgdevelopment.it every six hours when close to expiring
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
