@@ -75,6 +75,13 @@ services:
       Email__Username: ${EMAIL_USERNAME:-}
       Email__Password: ${EMAIL_PASSWORD:-}
       Email__EnableSsl: ${EMAIL_ENABLE_SSL:-true}
+      # AzureNotificationHubNotifier (push MFA) - no-ops (logs, sends nothing) when either is
+      # unset, same safe-default shape as Email__* above. Values come from this environment's
+      # Terraform outputs (infra/terraform/environments/personal's notification_hub_connection_string/
+      # notification_hub_name), copied here by hand - personal has no automated channel from
+      # Terraform to the NUC, same as the SMTP secrets.
+      Azure__NotificationHub__ConnectionString: ${ANH_CONNECTION_STRING:-}
+      Azure__NotificationHub__Name: ${ANH_HUB_NAME:-}
     volumes:
       - admin-client-config:/shared
     ports:
