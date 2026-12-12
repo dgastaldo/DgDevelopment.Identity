@@ -25,7 +25,7 @@ Actions as the CI/CD engine. For `personal`/`develop`, deployment goes through t
 (`aspire publish`/`aspire deploy`) — see "Aspire-native deployment model" below. **For
 `docs`/`integration`/`main`: superseded.** Aspire does not provision Azure infrastructure for
 these — `infra/terraform/` (Terraform) owns the Azure resources (AKS, App Service, Azure SQL,
-Notification Hub, Communication Services) instead, applied by its own
+Notification Hub) instead, applied by its own
 `.github/workflows/07-terraform.yml`, independent of the app's own deploy workflow. The app itself
 still deploys via a plain build-image → push-to-GHCR → `az webapp config container set`/`kubectl
 set image` step (not yet written) — the same build mechanism `05-deploy-personal.yml` already
@@ -493,9 +493,9 @@ None of this can be done by editing the repo:
    Environment's secrets (`AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID`), plus
    resource-group name/location as Environment variables — one set for `docs`, two for
    `integration`/`production` (separate resource groups). **`develop`/`personal` need no Azure login
-   at all** now that Key Vault is out of the picture — whatever ANH/ACS connection strings they end
-   up using are just plain GitHub Environment secrets, no runtime Azure authentication required to
-   read them.
+   at all** now that Key Vault is out of the picture — whatever ANH connection string or SMTP
+   credentials they end up using are just plain GitHub Environment secrets, no runtime Azure
+   authentication required to read them.
 4. **GHCR** — confirm package visibility for `ghcr.io/dgastaldo/...` and generate whatever pull
    credential the AKS clusters need (PAT with `read:packages`, stored as an Environment secret,
    turned into a k8s imagePullSecret during deploy).
@@ -534,19 +534,25 @@ nothing to do with hosting, and both entirely optional to provision right now:
 - **Azure Notification Hub (ANH)** — already wired in code (`AzureNotificationHubNotifier`,
   the only `IPushNotifier` implementation) for push-MFA challenge delivery. It no-ops silently if
   unconfigured, so nothing breaks without it, but push won't actually work.
-- **Azure Communication Services (ACS)**, for email — not wired in code yet (`SmtpNotificationService`
-  is the only `INotificationService` today). Provisioning this now is getting ahead of the code;
-  an `IAcsEmailNotificationService`-style implementation is a small follow-up task, not just infra.
 
-Neither is a blocker for the first `develop`/`personal` deploys — the app runs and pushes/emails
-just no-op or fall back to logging until these are provisioned. **No Azure Key Vault** either
-(dropped from the design — see below): secrets for `develop`/`personal` live directly in their
-GitHub Environment secrets, same mechanism as `docs`/`integration`/`production`, no Azure
-authentication needed to read them.
+Email is **not** a cloud-only service here: **decided** (see
+`infra/terraform/README.md`'s "Email: Aruba SMTP only, no Azure resource") that
+`SmtpNotificationService` (plain SMTP against Aruba's mailbox) is the only `INotificationService`,
+full stop — Azure Communication Services and the SendGrid alternative were both tried and then
+removed from `DgDevelopment.Notifications.Abstractions` (ACS also stopped onboarding new customers
+2026-10-23, so it's not even provisionable anymore). No Azure resource to create for email, just
+mailbox credentials (`Email__Host`/`Port`/`Username`/`Password`/`From`/`EnableSsl`, or Terraform's
+`smtp_*` variables for `docs`).
+
+ANH not being provisioned is not a blocker for the first `develop`/`personal` deploys — the app
+runs and push just no-ops until it is. **No Azure Key Vault** either (dropped from the design — see
+below): secrets for `develop`/`personal` live directly in their GitHub Environment secrets, same
+mechanism as `docs`/`integration`/`production`, no Azure authentication needed to read them.
 
 Checked the rest of the codebase for other cloud-only *code* dependencies (Application Insights,
-Service Bus, Event Grid, Blob Storage) — none found beyond ANH. ANH and ACS are the complete list,
-and both can be provisioned whenever, independent of getting the pipeline itself working.
+Service Bus, Event Grid, Blob Storage) — none found beyond ANH. ANH is the complete list of
+cloud-only services the code actually calls, and it can be provisioned whenever, independent of
+getting the pipeline itself working.
 
 ### Azure Notification Hub — provisioning checklist
 
@@ -581,18 +587,6 @@ vars `aspire deploy`'s Docker Compose target (or a plain `docker compose up`) ex
 the Key Vault path this replaced, at the cost of secrets living in GitHub rather than a dedicated
 secrets-management service — an acceptable tradeoff for two environments you fully control.
 
-### Azure Communication Services — provisioning checklist
-
-1. A **Communication Services** resource (the parent resource).
-2. An **Email Communication Services** resource, linked to it.
-3. A **sending domain** — either the free Azure-managed subdomain (`<something>.azurecomm.net`,
-   no DNS verification needed) or a custom domain (needs TXT/DKIM/SPF records at your registrar) —
-   your call, you've got DNS control covered either way.
-4. Take the resource's connection string.
-5. **Not just infra**: unlike ANH, there's no code today that consumes ACS. Someone needs to write
-   an ACS-based `INotificationService` implementation (alongside or replacing `SmtpNotificationService`)
-   before this resource does anything — flag that as a small follow-up task when this is picked up.
-
 ### Shared or per-environment resources? — decided
 
 **Split by cost**: the free-tier resource gets isolated, the one that costs real money gets shared.
@@ -605,9 +599,9 @@ later when that specific test gets written.
 - **Azure Notification Hub — separate per environment** (`develop` gets its own namespace/hub,
   `personal` gets its own) — free/Basic tier, so isolation costs nothing extra when you do
   provision both. `develop`'s just isn't urgent per the note above.
-- **Azure Communication Services — one shared resource** across `develop` and `personal`. Costs
-  real money per email sent, so one resource keeps that to a single bill; the two environments stay
-  distinguishable by sender address/display name rather than by separate resources.
+- **Email — no Azure resource, so no sharing question**: `develop` and `personal` each just hold
+  their own mailbox credentials as plain GitHub Environment secrets/`.env` values (same mailbox or
+  different ones, your call — distinguishable by sender address either way).
 
 (Key Vault dropped from the design entirely — see above — so no sharing question applies to it.
 GitHub Environment secrets are inherently separate per environment already, `develop`'s and
@@ -791,6 +785,10 @@ this repo entirely under the Settings page above.
 - ~~Shared or per-environment ANH/ACS~~ → **ANH separate per environment** (free tier); **ACS
   shared** across `develop`/`personal` (costs real money to run twice). Key Vault later dropped from
   the design entirely, superseded by GitHub Environment secrets — see "Secrets storage" note below.
+  **Superseded later**: ACS (and the SendGrid alternative considered after it) was dropped
+  entirely in favor of plain SMTP — see "Email: Aruba SMTP only, no Azure resource" in
+  `infra/terraform/README.md`. No shared-vs-per-environment question applies to email anymore,
+  since there's no Azure resource to share.
 - ~~Where `develop`/`personal` secrets live~~ → **GitHub Environment secrets** (`develop` and
   `personal` Environments, created with no required reviewer so they stay ungated) — not Azure Key
   Vault as first proposed. Simpler, no Azure login needed for these two branches at all, at the cost
@@ -890,8 +888,8 @@ not now).
     `SONAR_ORGANIZATION` repository variable. No NUC/Postgres/self-hosting involved.
 11. **Snyk account + API token**, stored as a repository secret for the CI scan step.
 12. Azure Notification Hub for `personal` (not urgent for `develop` — see "Shared or per-environment
-    resources?" above) + Communication Services (shared, once its consuming code exists) — optional,
-    not blocking the first deploys.
+    resources?" above) — optional, not blocking the first deploys. Email needs no Azure resource
+    (plain SMTP), just mailbox credentials as GitHub Environment secrets/`.env` values.
 13. **GHCR package visibility** — confirm `ghcr.io/dgastaldo/dgdevelopment-identity-server` and
     `-identity-platform` are visible to the NUC's `docker login` credential (a fine-grained PAT with
     `read:packages`, per `deploy/personal/README.md`'s one-time setup) — needed now for `personal`
@@ -905,10 +903,8 @@ not now).
     downstream deploy workflows (the default `GITHUB_TOKEN` can't). See "Manual, out-of-band setup"
     above.
 
-**Small code follow-up, not part of the pipeline itself:**
-
-16. An ACS-based `INotificationService` implementation, once the ACS resource exists (item 12) —
-    today only `SmtpNotificationService` exists.
+**Small code follow-up, not part of the pipeline itself:** none — `SmtpNotificationService` is the
+decided, only `INotificationService`; no further provider implementation is planned.
 
 **Explicitly deferred follow-up phase (after the above is working):**
 
