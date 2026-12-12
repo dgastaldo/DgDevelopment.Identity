@@ -1,8 +1,8 @@
 name: 07 - Terraform (Azure infrastructure)
 
-# Owns every Azure resource this project needs (Notification Hub, Communication Services, Azure
-# SQL, App Service, AKS) across personal/shared/docs/integration/production - see
-# infra/terraform/README.md for the full design and the one-time manual bootstrap it still needs
+# Owns every Azure resource this project needs (Notification Hub, Azure SQL, App Service, AKS)
+# across personal/docs/integration/production - see infra/terraform/README.md for the full design
+# and the one-time manual bootstrap it still needs
 # (state storage account, OIDC app registration) before this workflow can actually apply anything.
 # Aspire/aspire deploy provisions nothing - it stays scoped to personal/develop's Docker Compose
 # stack only.
@@ -26,7 +26,7 @@ on:
         description: "Environment folder under infra/terraform/environments to run against"
         required: true
         type: choice
-        options: [personal, shared, docs, integration, production]
+        options: [personal, docs, integration, production]
 
 permissions:
   contents: read
@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env_dir: [personal, shared, docs, integration, production]
+        env_dir: [personal, docs, integration, production]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -91,6 +91,8 @@ jobs:
       TF_VAR_sql_admin_password: ${{ secrets.SQL_ADMIN_PASSWORD }}
       TF_VAR_fcm_api_key: ${{ secrets.FCM_API_KEY }}
       TF_VAR_kubernetes_version: ${{ vars.AKS_KUBERNETES_VERSION }}
+      TF_VAR_smtp_username: ${{ secrets.SMTP_USERNAME }}
+      TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

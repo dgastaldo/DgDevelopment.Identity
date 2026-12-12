@@ -19,14 +19,12 @@ infra/terraform/
     resource-group/
     networking/          # VNet + compute/private-endpoint subnets + SQL private DNS zone
     notification-hub/   # push MFA (Azure Notification Hub)
-    communication-services/  # email (Azure Communication Services) - not consumed by app code yet
     sql/                 # Azure SQL server + IdentityDb database, Private-Endpoint-only
     app-service/         # docs' Linux Web App x2 (Server + IdentityPlatform), GHCR-sourced containers, VNet-integrated
     aks/                 # integration/production's AKS cluster, VNet-attached node pool
     ghcr-pull-secret/    # k8s imagePullSecret for GHCR, used by aks environments
   environments/
     personal/   # RG + its own Notification Hub only - personal itself stays on the NUC
-    shared/     # RG + one Communication Services resource, shared by develop + personal
     docs/       # RG + networking + SQL + Notification Hub + App Service
     integration/# RG + networking + SQL + Notification Hub + AKS + GHCR pull secret
     production/ # same shape as integration, fully separate resource group/cluster
@@ -36,6 +34,16 @@ infra/terraform/
 GitHub-hosted runner, same as `personal`, and its own Notification Hub namespace is explicitly
 deferred per `docs/deployment.md` ("`develop`'s ANH namespace can wait") — add one when the UI-level
 push-MFA E2E test that needs it actually gets written.
+
+**Email: Aruba SMTP only, no Azure resource.** The `shared` environment and its
+`communication-services` module (Azure Communication Services) have been removed — ACS was never
+consumed by app code, Azure stopped onboarding new ACS customers 2026-10-23, and the SendGrid
+alternative was removed from `DgDevelopment.Notifications.Abstractions` too. `SmtpNotificationService`
+(plain SMTP, Aruba) is the only `INotificationService` and needs no cloud resource to provision —
+just credentials. `personal` gets them via `deploy/personal/.env`; `docs` gets them via the
+`smtp_*` Terraform variables below, wired into its App Service `app_settings` as `Email__*`.
+`integration`/`production` don't have an app-deployment mechanism in Terraform yet at all (see
+"Supersedes" note above), so there's nothing to wire email into there until that lands.
 
 ## One-time manual bootstrap (cannot be done by Terraform itself)
 
@@ -70,6 +78,11 @@ push-MFA E2E test that needs it actually gets written.
    later (removes this secret entirely).
 5. **FCM / APNs credentials**, once you have a real Firebase project (see `CONTEXT.md`'s push-MFA
    gap) — `TF_VAR_fcm_api_key` per environment that should have Android push working.
+6. **SMTP mailbox credentials**, on the `docs` GitHub Environment only (the only one that currently
+   wires `Email__*` into the app) — `SMTP_USERNAME`/`SMTP_PASSWORD` secrets, the Aruba mailbox's
+   full address and password (same mailbox `deploy/personal/.env`'s `EMAIL_USERNAME`/`EMAIL_PASSWORD`
+   use, or a separate one for `docs`, your call). `smtp_host`/`smtp_port`/`smtp_enable_ssl` already
+   default to Aruba's STARTTLS settings and don't need setting unless you switch providers.
 
 ## Running locally
 
