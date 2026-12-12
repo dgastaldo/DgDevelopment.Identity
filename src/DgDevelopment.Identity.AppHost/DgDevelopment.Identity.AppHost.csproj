@@ -13,6 +13,11 @@
     <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="Aspire.Hosting.SqlServer" Version="17.0.0" />
+    <!-- Direct pin, not otherwise used here: System.Security.Cryptography.Pkcs pulls in 10.0.15
+         transitively, a different vulnerable version than the one OAuth.csproj pins around
+         (same advisory, https://github.com/advisories/GHSA-jhxf-6qff-p2jg). Remove once
+         Cryptography.Pkcs itself requires a patched version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <PropertyGroup>
