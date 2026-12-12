@@ -67,6 +67,12 @@ module "app_service" {
   vnet_integration_subnet_id     = module.networking.compute_subnet_id
   server_app_settings = {
     "Parameters__IdentityDb" = module.sql.connection_string
+    "Email__Host"            = var.smtp_host
+    "Email__Port"            = tostring(var.smtp_port)
+    "Email__EnableSsl"       = tostring(var.smtp_enable_ssl)
+    "Email__Username"        = coalesce(var.smtp_username, "")
+    "Email__Password"        = coalesce(var.smtp_password, "")
+    "Email__From"            = coalesce(var.smtp_from, var.smtp_username, "")
   }
 }
 
