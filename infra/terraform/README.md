@@ -78,11 +78,17 @@ just credentials. `personal` gets them via `deploy/personal/.env`; `docs` gets t
    later (removes this secret entirely).
 5. **FCM / APNs credentials**, once you have a real Firebase project (see `CONTEXT.md`'s push-MFA
    gap) — `TF_VAR_fcm_api_key` per environment that should have Android push working.
-6. **SMTP mailbox credentials**, on the `docs` GitHub Environment only (the only one that currently
-   wires `Email__*` into the app) — `SMTP_USERNAME`/`SMTP_PASSWORD` secrets, the Aruba mailbox's
-   full address and password (same mailbox `deploy/personal/.env`'s `EMAIL_USERNAME`/`EMAIL_PASSWORD`
-   use, or a separate one for `docs`, your call). `smtp_host`/`smtp_port`/`smtp_enable_ssl` already
-   default to Aruba's STARTTLS settings and don't need setting unless you switch providers.
+6. **SMTP mailbox credentials** — use the same secret names, `SMTP_USERNAME`/`SMTP_PASSWORD`, on
+   every environment's GitHub Environment (`personal`, `docs`, and `integration`/`production` once
+   they have an app-deployment mechanism to read them), so the naming is consistent even though
+   each one gets the value to the app differently today: `docs`'s Terraform `apply` job reads them
+   straight as `TF_VAR_smtp_username`/`TF_VAR_smtp_password`; `personal` has no automated channel
+   from GitHub secrets to the NUC (its deploy workflow only builds/pushes images, see
+   `05-deploy-personal.yml`), so its copy of these secrets is for record-keeping/consistency only —
+   the value that actually matters there still lives in `deploy/personal/.env`'s
+   `EMAIL_USERNAME`/`EMAIL_PASSWORD` on the NUC itself, kept in sync by hand. `smtp_host`/
+   `smtp_port`/`smtp_enable_ssl` already default to Aruba's STARTTLS settings and don't need
+   setting anywhere unless you switch providers.
 
 ## Running locally
 

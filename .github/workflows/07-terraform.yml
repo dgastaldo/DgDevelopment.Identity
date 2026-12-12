@@ -5,19 +5,30 @@ name: 07 - Terraform (Azure infrastructure)
 # and the one-time manual bootstrap it still needs
 # (state storage account, OIDC app registration) before this workflow can actually apply anything.
 # Aspire/aspire deploy provisions nothing - it stays scoped to personal/develop's Docker Compose
-# stack only.
+# stack only. Currently only `personal`'s resources (RG + Notification Hub) are meant to be
+# auto-applied - docs/integration/production are plan-validated on every PR but not yet published
+# automatically, see the `on.push` note below.
 #
 # plan runs on every PR that touches infra/terraform/** (decoration only, no credentials needed
 # beyond read-only ones, so it can safely run on fork PRs too once the repo is public - same
-# posture as 01-pr-quality-gate.yml). apply runs only on push to each environment's own branch,
-# gated by that branch's GitHub Environment (same approval gate the app deploy workflows use).
+# posture as 01-pr-quality-gate.yml) - it validates all four environment folders, regardless of
+# which ones currently auto-apply.
+#
+# apply only auto-runs on push to `personal` for now - `docs`/`integration`/`main` don't get a real
+# resource published yet (no app-deployment mechanism exists in Terraform for them, see
+# infra/terraform/README.md), so there's nothing to apply automatically there. Run it by hand via
+# workflow_dispatch (choosing that environment) once you're ready to actually provision one of them.
+# Each environment's GitHub Environment can additionally require a reviewer to approve the apply
+# run before it executes (Settings -> Environments -> <name> -> Deployment protection rules ->
+# Required reviewers) - same mechanism as any other environment-gated job, nothing special to wire
+# here; set it per environment if you want infra applies to need the same sign-off a release does.
 
 on:
   pull_request:
     paths:
       - "infra/terraform/**"
   push:
-    branches: [personal, docs, integration, main]
+    branches: [personal]
     paths:
       - "infra/terraform/**"
   workflow_dispatch:
