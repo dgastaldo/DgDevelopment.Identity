@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.3.1...server-v0.3.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* pin Microsoft.Bcl.Cryptography in Server too ([#225](https://github.com/dgastaldo/DgDevelopment.Identity/issues/225)) ([23f60c3](https://github.com/dgastaldo/DgDevelopment.Identity/commit/23f60c31c824ecb304d8ba1c20669eb0cd64f36d))
+
 ## [0.3.1](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.3.0...server-v0.3.1) (2026-12-05)
 
 
