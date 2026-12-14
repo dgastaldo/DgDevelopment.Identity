@@ -104,6 +104,13 @@ jobs:
       TF_VAR_kubernetes_version: ${{ vars.AKS_KUBERNETES_VERSION }}
       TF_VAR_smtp_username: ${{ secrets.SMTP_USERNAME }}
       TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD }}
+      # azure/login below only authenticates the az CLI session - the azurerm provider/backend
+      # (use_oidc = true in each environment's versions.tf) reads its own OIDC credentials from
+      # these ARM_* vars, not from that session.
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
