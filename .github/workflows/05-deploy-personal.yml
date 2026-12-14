@@ -49,6 +49,8 @@ jobs:
       # .NET SDK container publish is daemon-less but reuses the Docker CLI's own credential store
       # (populated by the login step above) - no separate registry auth wiring needed here.
       - name: Build and push identity-server image
+        env:
+          NUGET_GITHUB_TOKEN: ${{ secrets.NUGET_GITHUB_TOKEN }}
         run: >
           dotnet publish src/DgDevelopment.Identity.Server/DgDevelopment.Identity.Server.csproj
           -c Release --os linux --arch x64 /t:PublishContainer

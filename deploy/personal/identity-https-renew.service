@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew the HTTPS certificates of idp./identity-admin.homenet.dgdevelopment.it
+Documentation=https://github.com/dgastaldo/DgDevelopment.Identity
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/identity/https-setup.sh renew
