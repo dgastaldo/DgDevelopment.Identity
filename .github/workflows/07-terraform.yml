@@ -1,23 +1,34 @@
 name: 07 - Terraform (Azure infrastructure)
 
-# Owns every Azure resource this project needs (Notification Hub, Communication Services, Azure
-# SQL, App Service, AKS) across personal/shared/docs/integration/production - see
-# infra/terraform/README.md for the full design and the one-time manual bootstrap it still needs
+# Owns every Azure resource this project needs (Notification Hub, Azure SQL, App Service, AKS)
+# across personal/docs/integration/production - see infra/terraform/README.md for the full design
+# and the one-time manual bootstrap it still needs
 # (state storage account, OIDC app registration) before this workflow can actually apply anything.
 # Aspire/aspire deploy provisions nothing - it stays scoped to personal/develop's Docker Compose
-# stack only.
+# stack only. Currently only `personal`'s resources (RG + Notification Hub) are meant to be
+# auto-applied - docs/integration/production are plan-validated on every PR but not yet published
+# automatically, see the `on.push` note below.
 #
 # plan runs on every PR that touches infra/terraform/** (decoration only, no credentials needed
 # beyond read-only ones, so it can safely run on fork PRs too once the repo is public - same
-# posture as 01-pr-quality-gate.yml). apply runs only on push to each environment's own branch,
-# gated by that branch's GitHub Environment (same approval gate the app deploy workflows use).
+# posture as 01-pr-quality-gate.yml) - it validates all four environment folders, regardless of
+# which ones currently auto-apply.
+#
+# apply only auto-runs on push to `personal` for now - `docs`/`integration`/`main` don't get a real
+# resource published yet (no app-deployment mechanism exists in Terraform for them, see
+# infra/terraform/README.md), so there's nothing to apply automatically there. Run it by hand via
+# workflow_dispatch (choosing that environment) once you're ready to actually provision one of them.
+# Each environment's GitHub Environment can additionally require a reviewer to approve the apply
+# run before it executes (Settings -> Environments -> <name> -> Deployment protection rules ->
+# Required reviewers) - same mechanism as any other environment-gated job, nothing special to wire
+# here; set it per environment if you want infra applies to need the same sign-off a release does.
 
 on:
   pull_request:
     paths:
       - "infra/terraform/**"
   push:
-    branches: [personal, docs, integration, main]
+    branches: [personal]
     paths:
       - "infra/terraform/**"
   workflow_dispatch:
@@ -26,7 +37,7 @@ on:
         description: "Environment folder under infra/terraform/environments to run against"
         required: true
         type: choice
-        options: [personal, shared, docs, integration, production]
+        options: [personal, docs, integration, production]
 
 permissions:
   contents: read
@@ -56,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env_dir: [personal, shared, docs, integration, production]
+        env_dir: [personal, docs, integration, production]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -91,6 +102,15 @@ jobs:
       TF_VAR_sql_admin_password: ${{ secrets.SQL_ADMIN_PASSWORD }}
       TF_VAR_fcm_api_key: ${{ secrets.FCM_API_KEY }}
       TF_VAR_kubernetes_version: ${{ vars.AKS_KUBERNETES_VERSION }}
+      TF_VAR_smtp_username: ${{ secrets.SMTP_USERNAME }}
+      TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD }}
+      # azure/login below only authenticates the az CLI session - the azurerm provider/backend
+      # (use_oidc = true in each environment's versions.tf) reads its own OIDC credentials from
+      # these ARM_* vars, not from that session.
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

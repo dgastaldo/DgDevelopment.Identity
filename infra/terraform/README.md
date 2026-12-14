@@ -19,14 +19,12 @@ infra/terraform/
     resource-group/
     networking/          # VNet + compute/private-endpoint subnets + SQL private DNS zone
     notification-hub/   # push MFA (Azure Notification Hub)
-    communication-services/  # email (Azure Communication Services) - not consumed by app code yet
     sql/                 # Azure SQL server + IdentityDb database, Private-Endpoint-only
     app-service/         # docs' Linux Web App x2 (Server + IdentityPlatform), GHCR-sourced containers, VNet-integrated
     aks/                 # integration/production's AKS cluster, VNet-attached node pool
     ghcr-pull-secret/    # k8s imagePullSecret for GHCR, used by aks environments
   environments/
     personal/   # RG + its own Notification Hub only - personal itself stays on the NUC
-    shared/     # RG + one Communication Services resource, shared by develop + personal
     docs/       # RG + networking + SQL + Notification Hub + App Service
     integration/# RG + networking + SQL + Notification Hub + AKS + GHCR pull secret
     production/ # same shape as integration, fully separate resource group/cluster
@@ -37,14 +35,26 @@ GitHub-hosted runner, same as `personal`, and its own Notification Hub namespace
 deferred per `docs/deployment.md` ("`develop`'s ANH namespace can wait") — add one when the UI-level
 push-MFA E2E test that needs it actually gets written.
 
+**Email: Aruba SMTP only, no Azure resource.** The `shared` environment and its
+`communication-services` module (Azure Communication Services) have been removed — ACS was never
+consumed by app code, Azure stopped onboarding new ACS customers 2026-10-23, and the SendGrid
+alternative was removed from `DgDevelopment.Notifications.Abstractions` too. `SmtpNotificationService`
+(plain SMTP, Aruba) is the only `INotificationService` and needs no cloud resource to provision —
+just credentials. `personal` gets them via `deploy/personal/.env`; `docs` gets them via the
+`smtp_*` Terraform variables below, wired into its App Service `app_settings` as `Email__*`.
+`integration`/`production` don't have an app-deployment mechanism in Terraform yet at all (see
+"Supersedes" note above), so there's nothing to wire email into there until that lands.
+
 ## One-time manual bootstrap (cannot be done by Terraform itself)
 
 1. **State backend storage account** — Terraform's own state has to live somewhere before Terraform
    can run. Create by hand (Azure Portal or `az cli`, once): a resource group
-   `dgdevelopment-identity-tfstate`, a Storage Account inside it (name must be globally unique —
-   `dgdevidentitytfstate` is a placeholder, adjust in every `versions.tf` if taken), and a blob
-   container `tfstate` inside that account. Each environment gets its own state file (`key =
-   "<env>.tfstate"`) in the same container — no cross-environment locking conflicts.
+   `rg-terraform`, a Storage Account inside it named `dgdevterraformstates` (must be globally
+   unique — adjust in every `versions.tf` if taken), and a blob container `identity-tfstate` inside
+   that account. Each environment gets its own state file (`key = "<env>.tfstate"`) in the same
+   container — no cross-environment locking conflicts. `rg-terraform`/`dgdevterraformstates` are
+   shared infrastructure, not specific to this repo — a sibling project's own state could live in a
+   different container in the same storage account, or its own storage account, as needed.
 2. **CI → Azure OIDC identity** — one Azure AD App Registration (Entra ID → App registrations →
    New registration), with a **Federated Credential** scoped to this repo + the branch that runs
    `terraform apply` for each environment (GitHub Actions OIDC, subject
@@ -68,6 +78,17 @@ push-MFA E2E test that needs it actually gets written.
    later (removes this secret entirely).
 5. **FCM / APNs credentials**, once you have a real Firebase project (see `CONTEXT.md`'s push-MFA
    gap) — `TF_VAR_fcm_api_key` per environment that should have Android push working.
+6. **SMTP mailbox credentials** — use the same secret names, `SMTP_USERNAME`/`SMTP_PASSWORD`, on
+   every environment's GitHub Environment (`personal`, `docs`, and `integration`/`production` once
+   they have an app-deployment mechanism to read them), so the naming is consistent even though
+   each one gets the value to the app differently today: `docs`'s Terraform `apply` job reads them
+   straight as `TF_VAR_smtp_username`/`TF_VAR_smtp_password`; `personal` has no automated channel
+   from GitHub secrets to the NUC (its deploy workflow only builds/pushes images, see
+   `05-deploy-personal.yml`), so its copy of these secrets is for record-keeping/consistency only —
+   the value that actually matters there still lives in `deploy/personal/.env`'s
+   `EMAIL_USERNAME`/`EMAIL_PASSWORD` on the NUC itself, kept in sync by hand. `smtp_host`/
+   `smtp_port`/`smtp_enable_ssl` already default to Aruba's STARTTLS settings and don't need
+   setting anywhere unless you switch providers.
 
 ## Running locally
 

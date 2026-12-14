@@ -12,6 +12,11 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.13" />
+    <!-- Direct pin, not otherwise used here: Microsoft.AspNetCore.Components.WebAssembly pulls in
+         10.0.15 transitively, which has a known high severity vulnerability
+         (https://github.com/advisories/GHSA-rqwp-67g9-2w53). Remove once Components.WebAssembly
+         itself requires a patched version. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
