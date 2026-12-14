@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.3.2](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.3.1...server-v0.3.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* pin Microsoft.Bcl.Cryptography in Server too ([#225](https://github.com/dgastaldo/DgDevelopment.Identity/issues/225)) ([23f60c3](https://github.com/dgastaldo/DgDevelopment.Identity/commit/23f60c31c824ecb304d8ba1c20669eb0cd64f36d))
+
+## [0.3.1](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.3.0...server-v0.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* resolve cross-spawn and ws Dependabot alerts via npm overrides ([#201](https://github.com/dgastaldo/DgDevelopment.Identity/issues/201)) ([a001609](https://github.com/dgastaldo/DgDevelopment.Identity/commit/a001609b05549cd14af403ca56a7e907534f74b6))
+
+## [0.3.0](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.2.1...server-v0.3.0) (2026-11-21)
+
+
+### Features
+
+* add Terraform-managed Azure infrastructure for docs/integration/production ([#182](https://github.com/dgastaldo/DgDevelopment.Identity/issues/182)) ([671361d](https://github.com/dgastaldo/DgDevelopment.Identity/commit/671361de2e1f69802c8d98a2d5b05d44fde696d1))
+
+
+### Bug Fixes
+
+* resolve SonarCloud code smells (complexity, test sleep, hardcoded delimiter) ([#187](https://github.com/dgastaldo/DgDevelopment.Identity/issues/187)) ([ca55377](https://github.com/dgastaldo/DgDevelopment.Identity/commit/ca553776a01dba1b137705dbe620204e1bb8cfd2))
+
 ## [0.2.1](https://github.com/dgastaldo/DgDevelopment.Identity/compare/server-v0.2.0...server-v0.2.1) (2026-10-17)
 
 

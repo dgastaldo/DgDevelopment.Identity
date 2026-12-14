@@ -1,6 +1,7 @@
 namespace DgDevelopment.Identity.IntegrationTests;
 
 using DgDevelopment.Identity.Domain.Services;
+using DgDevelopment.Notifications.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;

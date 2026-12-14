@@ -21,9 +21,16 @@ infrastructure is still entirely unprovisioned, so their deploy workflows don't 
 
 Turn the branch-per-stage convention into an actual automated publishing pipeline: pushing a
 tag/release on a branch builds and ships that branch's code to its own environment, with GitHub
-Actions as the CI/CD engine. Deployment itself goes through the Aspire CLI (`aspire publish`/
-`aspire deploy`) rather than hand-rolled Dockerfiles/Helm/Bicep — see "Aspire-native deployment
-model" below for why.
+Actions as the CI/CD engine. For `personal`/`develop`, deployment goes through the Aspire CLI
+(`aspire publish`/`aspire deploy`) — see "Aspire-native deployment model" below. **For
+`docs`/`integration`/`main`: superseded.** Aspire does not provision Azure infrastructure for
+these — `infra/terraform/` (Terraform) owns the Azure resources (AKS, App Service, Azure SQL,
+Notification Hub) instead, applied by its own
+`.github/workflows/07-terraform.yml`, independent of the app's own deploy workflow. The app itself
+still deploys via a plain build-image → push-to-GHCR → `az webapp config container set`/`kubectl
+set image` step (not yet written) — the same build mechanism `05-deploy-personal.yml` already
+uses, just pointed at infrastructure Terraform provisioned rather than something Aspire created.
+See `infra/terraform/README.md` for the full design and why.
 
 ## Why `develop` gets an ephemeral test stack, not an always-on deployment
 
@@ -300,11 +307,18 @@ New workflow, **`06-publish-client-maui.yml`**, triggered on `push: tags: ['clie
 
 ## Aspire-native deployment model
 
-This repo ships a bundled Microsoft skill, `.agents/skills/aspire-deployment`, which explicitly
-owns Aspire deployment routing and says not to hand-roll Dockerfiles/Helm/Bicep when an AppHost
-already exists (it does: `src/DgDevelopment.Identity.AppHost`). The design here follows that: the
-AppHost model plus `aspire publish`/`aspire deploy` handle building, pushing, and provisioning;
-GitHub Actions just drives the Aspire CLI with the right credentials/parameters per branch.
+**Scope revised: `personal`/`develop` only.** This repo ships a bundled Microsoft skill,
+`.agents/skills/aspire-deployment`, which explicitly owns Aspire deployment routing and says not
+to hand-roll Dockerfiles/Helm/Bicep when an AppHost already exists (it does:
+`src/DgDevelopment.Identity.AppHost`). That still holds for `personal`/`develop`'s Docker Compose
+stack below — nothing changes there. **It no longer holds for `docs`/`integration`/`main`**:
+rather than have `AppHost.cs` provision Azure infrastructure itself via
+`AddAzureAppServiceEnvironment`/`AddAzureKubernetesEnvironment` (the plan this section originally
+described), that infrastructure is now owned by Terraform (`infra/terraform/`) instead, with
+Aspire/`aspire deploy` not used for those three environments at all — see
+`infra/terraform/README.md` for the full reasoning. `AppHost.cs`'s `deployTarget` switch therefore
+never grows a `"docs"`/`"integration"`/`"main"` case; it stays exactly as it is today
+(`personal`/`develop` only).
 
 Because the chain forward-merges, `AppHost.cs` ends up byte-identical (modulo not-yet-merged
 commits) across every branch — maintaining divergent AppHost files per target would fight that
@@ -479,9 +493,9 @@ None of this can be done by editing the repo:
    Environment's secrets (`AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID`), plus
    resource-group name/location as Environment variables — one set for `docs`, two for
    `integration`/`production` (separate resource groups). **`develop`/`personal` need no Azure login
-   at all** now that Key Vault is out of the picture — whatever ANH/ACS connection strings they end
-   up using are just plain GitHub Environment secrets, no runtime Azure authentication required to
-   read them.
+   at all** now that Key Vault is out of the picture — whatever ANH connection string or SMTP
+   credentials they end up using are just plain GitHub Environment secrets, no runtime Azure
+   authentication required to read them.
 4. **GHCR** — confirm package visibility for `ghcr.io/dgastaldo/...` and generate whatever pull
    credential the AKS clusters need (PAT with `read:packages`, stored as an Environment secret,
    turned into a k8s imagePullSecret during deploy).
@@ -520,38 +534,49 @@ nothing to do with hosting, and both entirely optional to provision right now:
 - **Azure Notification Hub (ANH)** — already wired in code (`AzureNotificationHubNotifier`,
   the only `IPushNotifier` implementation) for push-MFA challenge delivery. It no-ops silently if
   unconfigured, so nothing breaks without it, but push won't actually work.
-- **Azure Communication Services (ACS)**, for email — not wired in code yet (`SmtpNotificationService`
-  is the only `INotificationService` today). Provisioning this now is getting ahead of the code;
-  an `IAcsEmailNotificationService`-style implementation is a small follow-up task, not just infra.
 
-Neither is a blocker for the first `develop`/`personal` deploys — the app runs and pushes/emails
-just no-op or fall back to logging until these are provisioned. **No Azure Key Vault** either
-(dropped from the design — see below): secrets for `develop`/`personal` live directly in their
-GitHub Environment secrets, same mechanism as `docs`/`integration`/`production`, no Azure
-authentication needed to read them.
+Email is **not** a cloud-only service here: **decided** (see
+`infra/terraform/README.md`'s "Email: Aruba SMTP only, no Azure resource") that
+`SmtpNotificationService` (plain SMTP against Aruba's mailbox) is the only `INotificationService`,
+full stop — Azure Communication Services and the SendGrid alternative were both tried and then
+removed from `DgDevelopment.Notifications.Abstractions` (ACS also stopped onboarding new customers
+2026-10-23, so it's not even provisionable anymore). No Azure resource to create for email, just
+mailbox credentials (`Email__Host`/`Port`/`Username`/`Password`/`From`/`EnableSsl`, or Terraform's
+`smtp_*` variables for `docs`).
+
+ANH not being provisioned is not a blocker for the first `develop`/`personal` deploys — the app
+runs and push just no-ops until it is. **No Azure Key Vault** either (dropped from the design — see
+below): secrets for `develop`/`personal` live directly in their GitHub Environment secrets, same
+mechanism as `docs`/`integration`/`production`, no Azure authentication needed to read them.
 
 Checked the rest of the codebase for other cloud-only *code* dependencies (Application Insights,
-Service Bus, Event Grid, Blob Storage) — none found beyond ANH. ANH and ACS are the complete list,
-and both can be provisioned whenever, independent of getting the pipeline itself working.
+Service Bus, Event Grid, Blob Storage) — none found beyond ANH. ANH is the complete list of
+cloud-only services the code actually calls, and it can be provisioned whenever, independent of
+getting the pipeline itself working.
 
 ### Azure Notification Hub — provisioning checklist
 
 1. A **Notification Hub Namespace** (Free or Basic tier is plenty for dev traffic).
 2. A **Notification Hub** inside that namespace.
-3. **Platform credentials registered on the hub** — only Windows (WNS) matters today, since MAUI
-   Windows is the only buildable/testable target (per `docs/client-sdk.md`): a Microsoft Entra app
-   registration (Package SID + client secret) tied to the app's Windows packaging identity. FCM
-   (Android)/APNs (iOS) can be deferred — the notifier's payload-building code already handles
-   those formats, there's just no real device to test against yet.
+3. **Platform credentials registered on the hub** — **revised**: FCM (Android) is now the priority,
+   not WNS (Windows). The MAUI client's Android-side push token code
+   (`FirebasePushTokenProvider`/`AppFirebaseMessagingService`, per `CONTEXT.md`) exists now, so ANH
+   needs FCM v1 credentials from a real Firebase project registered on the hub before Android push
+   can work at all — Windows (WNS, Microsoft Entra app registration + Package SID/client secret)
+   and APNs (iOS) can still be deferred, the notifier's payload-building code already handles both
+   formats, there's just no real device/code to test either against yet.
 4. Take the namespace's connection string (ideally a dedicated SAS policy scoped to Listen+Send,
    not the full-access default) and the hub's name → these become
    `Azure:NotificationHub:ConnectionString` / `Azure:NotificationHub:Name` in each environment's
    config (a GitHub Environment secret once the actual pipeline exists, a user-secret/env var for
    now).
-5. **Caveat**: this alone doesn't make push notifications work end-to-end. `RegisterPushDeviceAsync`
-   in the MAUI client currently sends a locally-generated placeholder token (no real FCM/APNs/WNS
-   SDK wired up yet, per `CONTEXT.md`) — provisioning ANH now gets the server-side infra ready, but
-   the MAUI-side integration is a separate, not-yet-scheduled piece of work.
+5. **Caveat**: this alone doesn't make push notifications work end-to-end, and the remaining gap
+   isn't purely code anymore. `FirebasePushTokenProvider` is wired up and registered with the
+   server for real on Android (`CONTEXT.md` has the exact status — unverified, no Android SDK/
+   emulator available to test it with), but it still needs: a real Firebase project (needs a Google
+   account) and its `google-services.json`, this hub actually configured with that project's FCM
+   credentials, and a real device/emulator check. iOS/Windows are still on a no-op fallback
+   (`UnsupportedPushTokenProvider`) - not attempted.
 
 ### Getting secrets into the Compose deploy
 
@@ -561,18 +586,6 @@ secrets directly from that branch's GitHub Environment (`secrets.IDENTITY_DB`,
 vars `aspire deploy`'s Docker Compose target (or a plain `docker compose up`) expects. Simpler than
 the Key Vault path this replaced, at the cost of secrets living in GitHub rather than a dedicated
 secrets-management service — an acceptable tradeoff for two environments you fully control.
-
-### Azure Communication Services — provisioning checklist
-
-1. A **Communication Services** resource (the parent resource).
-2. An **Email Communication Services** resource, linked to it.
-3. A **sending domain** — either the free Azure-managed subdomain (`<something>.azurecomm.net`,
-   no DNS verification needed) or a custom domain (needs TXT/DKIM/SPF records at your registrar) —
-   your call, you've got DNS control covered either way.
-4. Take the resource's connection string.
-5. **Not just infra**: unlike ANH, there's no code today that consumes ACS. Someone needs to write
-   an ACS-based `INotificationService` implementation (alongside or replacing `SmtpNotificationService`)
-   before this resource does anything — flag that as a small follow-up task when this is picked up.
 
 ### Shared or per-environment resources? — decided
 
@@ -586,9 +599,9 @@ later when that specific test gets written.
 - **Azure Notification Hub — separate per environment** (`develop` gets its own namespace/hub,
   `personal` gets its own) — free/Basic tier, so isolation costs nothing extra when you do
   provision both. `develop`'s just isn't urgent per the note above.
-- **Azure Communication Services — one shared resource** across `develop` and `personal`. Costs
-  real money per email sent, so one resource keeps that to a single bill; the two environments stay
-  distinguishable by sender address/display name rather than by separate resources.
+- **Email — no Azure resource, so no sharing question**: `develop` and `personal` each just hold
+  their own mailbox credentials as plain GitHub Environment secrets/`.env` values (same mailbox or
+  different ones, your call — distinguishable by sender address either way).
 
 (Key Vault dropped from the design entirely — see above — so no sharing question applies to it.
 GitHub Environment secrets are inherently separate per environment already, `develop`'s and
@@ -661,22 +674,36 @@ path won out over a hand-rolled `codeql-action` job.
   number; tighten over time). Also tighten the existing Roslyn analyzer config
   (`Directory.Build.props` already sets `AnalysisMode`/`EnforceCodeStyleInBuild`) if it isn't
   already at its strictest useful setting.
-- **Snyk** — free tier, scans **dependencies** (NuGet packages) for known CVEs. Runs early in the
-  pipeline (before the test suite) so a known-bad dependency fails fast and cheap, before spending
-  time on the full test run. Uses `snyk/actions/setup` (installs the CLI) + `snyk test
-  --all-projects` directly, not the dotnet-specific `snyk/actions/dotnet` action — that one is
-  deprecated (confirmed against `snyk/actions`' own repo, listed under "Deprecated Actions"), with
-  no dotnet-specific replacement; the generic setup-action-plus-CLI path is what Snyk recommends
-  instead. Also drops the Docker-container overhead the old action had (`docker run
-  snyk/snyk:dotnet`) in favor of shelling out to the .NET SDK already on the runner.
+- **Snyk — tried, then dropped entirely.** Originally ran early in the pipeline (dependency scan,
+  fast/cheap, before the test suite) via `snyk/actions/setup` + `snyk test --all-projects`. Two
+  problems: its free tier caps at 200 tests/month, which every PR plus every push to a Dependabot
+  PR (re-tested on each commit) burns through fast; and once that quota's gone, the check comes
+  back red for a reason that has nothing to do with the PR's own code. Replaced by
+  `dependency-audit` (see below) — same CVE coverage against the same NuGet/npm advisory
+  databases, no account, token or quota. Removed entirely rather than kept as an optional extra —
+  it had nothing dependency-audit didn't already cover.
+- **dependency-audit** — the repo's one required vulnerability gate (`01-pr-quality-gate.yml`).
+  `dotnet list <project> package --vulnerable --include-transitive` for every NuGet project (one
+  at a time, not the whole `.slnx`, to dodge `Client.Maui`'s `maui-android` workload gap - see its
+  own comment in the workflow), plus `npm audit --audit-level=high --omit=dev` for the three npm
+  projects. `--omit=dev` matters: a devDependency-only finding with no fix available upstream
+  (e.g. `GHSA-fc5q-39xc-vjpf`, a `picomatch` ReDoS pulled in transitively by `@tailwindcss/cli`,
+  itself a build-time-only CSS tool that never touches untrusted input) would otherwise block
+  every PR indefinitely with no actionable remediation. A second, optional job
+  (`dependency-audit-full`, `continue-on-error: true`) re-runs the same three `npm audit` calls
+  without `--omit=dev`, purely so a new devDependency-only finding is visible on the PR instead of
+  silently invisible — it still can't gate the merge, since there's nothing actionable to gate on.
 - **SonarCloud** — **superseded the original "self-hosted SonarQube on the NUC" plan**: once the
   decision to run every workflow job on GitHub-hosted runners was made (see "Status" above), self-
   hosting SonarQube on the NUC would have meant either exposing it to the internet (so GitHub-hosted
   runners could reach it) or routing CI traffic back through a home-network tunnel — both worse than
   just using SonarCloud's free tier for a public/private-personal repo. CI wraps the build with
   `dotnet-sonarscanner` (`begin` → `dotnet build` → `dotnet test` → `end`), pointed at
-  `sonarcloud.io` (`SONAR_TOKEN` repository secret, `SONAR_ORGANIZATION` repository variable — no
-  `SONAR_HOST_URL` needed, it defaults there) instead of a local instance. Covers code smells,
+  `sonarcloud.io` instead of a local instance. Authenticates via secretless OIDC
+  (`SonarSource/sonarqube-auth-action`, needs the job's `id-token: write` permission plus an org
+  admin opting in once under SonarQube Cloud's organization settings) rather than a long-lived
+  `SONAR_TOKEN` secret — no `SONAR_HOST_URL`/`SONAR_ORGANIZATION` needed either, the auth action
+  returns the org and project key as outputs. Covers code smells,
   duplication, and maintainability, plus Security Hotspots — security-sensitive code flagged for
   manual review (not the deeper dataflow/taint-tracking CodeQL does, but real coverage). The solution
   is mixed-language (.NET + TS/JS in `Client.React`) — `dotnet-sonarscanner` wraps the general
@@ -758,6 +785,10 @@ this repo entirely under the Settings page above.
 - ~~Shared or per-environment ANH/ACS~~ → **ANH separate per environment** (free tier); **ACS
   shared** across `develop`/`personal` (costs real money to run twice). Key Vault later dropped from
   the design entirely, superseded by GitHub Environment secrets — see "Secrets storage" note below.
+  **Superseded later**: ACS (and the SendGrid alternative considered after it) was dropped
+  entirely in favor of plain SMTP — see "Email: Aruba SMTP only, no Azure resource" in
+  `infra/terraform/README.md`. No shared-vs-per-environment question applies to email anymore,
+  since there's no Azure resource to share.
 - ~~Where `develop`/`personal` secrets live~~ → **GitHub Environment secrets** (`develop` and
   `personal` Environments, created with no required reviewer so they stay ungated) — not Azure Key
   Vault as first proposed. Simpler, no Azure login needed for these two branches at all, at the cost
@@ -857,8 +888,8 @@ not now).
     `SONAR_ORGANIZATION` repository variable. No NUC/Postgres/self-hosting involved.
 11. **Snyk account + API token**, stored as a repository secret for the CI scan step.
 12. Azure Notification Hub for `personal` (not urgent for `develop` — see "Shared or per-environment
-    resources?" above) + Communication Services (shared, once its consuming code exists) — optional,
-    not blocking the first deploys.
+    resources?" above) — optional, not blocking the first deploys. Email needs no Azure resource
+    (plain SMTP), just mailbox credentials as GitHub Environment secrets/`.env` values.
 13. **GHCR package visibility** — confirm `ghcr.io/dgastaldo/dgdevelopment-identity-server` and
     `-identity-platform` are visible to the NUC's `docker login` credential (a fine-grained PAT with
     `read:packages`, per `deploy/personal/README.md`'s one-time setup) — needed now for `personal`
@@ -872,10 +903,8 @@ not now).
     downstream deploy workflows (the default `GITHUB_TOKEN` can't). See "Manual, out-of-band setup"
     above.
 
-**Small code follow-up, not part of the pipeline itself:**
-
-16. An ACS-based `INotificationService` implementation, once the ACS resource exists (item 12) —
-    today only `SmtpNotificationService` exists.
+**Small code follow-up, not part of the pipeline itself:** none — `SmtpNotificationService` is the
+decided, only `INotificationService`; no further provider implementation is planned.
 
 **Explicitly deferred follow-up phase (after the above is working):**
 

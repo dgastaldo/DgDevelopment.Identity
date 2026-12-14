@@ -101,10 +101,64 @@ pinned version tag alone since it only watches `personal-latest`'s digest.
 Beyond the LAN, the two apps are reachable at `https://idp.homenet.dgdevelopment.it` (identity-server)
 and `https://identity-admin.homenet.dgdevelopment.it` (identity-platform) - both on Azure DNS zones
 you already control, kept pointed at the NUC's dynamic public IP by the separate
-`azure-ddns-updater` project. `nginx` (added to `docker-compose.yml`) terminates TLS for both
-hostnames on `443` and proxies to the two apps in plain HTTP over the `identity-net` Docker network -
-the apps themselves never see TLS directly. The `8081`/`8082` LAN HTTP ports still work as before,
-unaffected.
+`azure-ddns-updater` project. Two ways to terminate TLS for them, pick one:
+
+- **Option A - nginx on the host** (this is the one actually in use: `identity-server`/
+  `identity-platform` run in Docker, e.g. as a Portainer-managed stack, but nginx itself runs
+  directly on the NUC, not in a container). See "Option A" below.
+- **Option B - nginx in Docker** (the `nginx` service already in `docker-compose.yml`), with
+  certificates copied in by hand from wherever your step-ca process issues them. See "Option B"
+  below.
+
+Either way, the apps' own `8081`/`8082` LAN HTTP ports keep working unaffected, and port `443` must
+be forwarded to the NUC on your router once the DNS records resolve to its public IP.
+
+### Option A: nginx on the host, automated step-ca ACME (http-01)
+
+`deploy/personal/https-setup.sh` is this repo's own analogue of
+[`DgDevelopment.PrintServer`'s `deploy/service/https-setup`](https://github.com/dgastaldo/DgDevelopment.PrintServer/blob/develop/deploy/service/https-setup) -
+same step-ca/ACME/nginx pattern, generalized to the two fixed hostnames/upstreams this repo exposes
+(`idp.homenet.dgdevelopment.it` → `http://127.0.0.1:8081`, `identity-admin.homenet.dgdevelopment.it`
+→ `http://127.0.0.1:8082` - the same ports `docker-compose.yml` already publishes, whether the
+containers are started by plain `docker compose` or imported as a Portainer stack). It requests
+certificates itself (no manual copying), reloads nginx, and renews on a timer - you don't touch
+`docker-compose.yml`'s own `nginx`/`TLS_CERTS_DIR` at all with this option.
+
+1. **Prerequisites on the NUC**: `nginx` and [`step-cli`](https://smallstep.com/docs/step-cli/installation)
+   installed, and ports 80 + 443 reachable from outside (for the ACME http-01 challenge and for
+   real traffic).
+2. Copy the three files onto the NUC and install the renewal timer:
+   ```bash
+   sudo install -d -m 0755 /usr/lib/identity
+   sudo install -m 0755 https-setup.sh /usr/lib/identity/https-setup.sh
+   sudo install -m 0644 identity-https-renew.service identity-https-renew.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   ```
+3. Run the setup once (the same step-ca URL/fingerprint/provisioner `DgDevelopment.PrintServer`'s
+   own `https-setup` already uses, if you've set that up before - same CA, same answers):
+   ```bash
+   sudo /usr/lib/identity/https-setup.sh setup \
+     --ca-url https://<your-step-ca>:9000 \
+     --fingerprint $(step certificate fingerprint root_ca.crt)
+   ```
+   This bootstraps trust in the CA, requests a certificate per hostname (ACME, through nginx on
+   port 80), writes `/etc/nginx/sites-available/identity` (or `conf.d/identity.conf`) with both
+   `server` blocks, reloads nginx, and enables `identity-https-renew.timer` (checks every six
+   hours, renews whichever certificate is close to expiring - same `--expires-in 33%` threshold as
+   PrintServer's own script).
+4. `https-setup.sh status` shows both certificates' state; `https-setup.sh renew` forces an
+   immediate check; `https-setup.sh remove [--purge]` undoes it.
+5. In `.env`, keep `TRUSTED_PROXY_SUBNET` at `docker-compose.yml`'s `identity-net` subnet
+   (`172.28.0.0/24` by default) and point `IDENTITY_SERVER_PUBLIC_URL`/`IDENTITY_PLATFORM_PUBLIC_URL`
+   at the two `https://` domains (no port). A host-nginx connection to `127.0.0.1:8081`/`:8082`
+   gets NATed by Docker to appear, from inside the container, as coming from `identity-net`'s own
+   gateway address (`172.28.0.1` by default) - already inside that subnet, so no change should be
+   needed there; double-check by looking at `identity-server`'s logs for the forwarded address if
+   logins behave as though they're not using HTTPS.
+6. Leave `docker-compose.yml`'s own `nginx` service and `TLS_CERTS_DIR` unset/unused with this
+   option - don't run both at once, they'd both try to bind port 443.
+
+### Option B: nginx in Docker, manual certificate copy
 
 Setup, once the DNS records already resolve to the NUC's public IP and port `443` is forwarded to it
 on your router:

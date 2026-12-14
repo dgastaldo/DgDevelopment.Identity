@@ -4,7 +4,8 @@ namespace DgDevelopment.Identity.Domain.Services;
 /// Pushes session-lifecycle events to whichever clients are currently listening for a given user
 /// - a real-time notification, not a durable log. Defined here (Domain) rather than Application so
 /// an Application-layer orchestrator (e.g. session revocation on password change) can depend on
-/// it directly, the same way it already depends on IPasswordHasher/INotificationService; the real
+/// it directly, the same way it already depends on IPasswordHasher/the shared
+/// DgDevelopment.Notifications.Abstractions' INotificationService; the real
 /// implementation (SignalR) lives in Server, the one project that already hosts a hub (MfaHub) and
 /// references Microsoft.AspNetCore.SignalR.
 /// </summary>
