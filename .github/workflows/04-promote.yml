@@ -10,6 +10,14 @@ name: 04 - Promote
 # develop -> personal is NOT covered here - you open and merge that first PR yourself, with no
 # automation. This workflow only takes over from personal onward.
 #
+# main's "next" is develop, closing the loop: without this, develop and main's history keeps
+# diverging forever (every promotion adds merge commits that never make it back onto develop), so
+# develop perpetually shows as out-of-date against the chain even though nothing is actually wrong.
+# This PR gets auto-approved by auto-approve.yml the same way any other PR you open against develop
+# does (same identity as PROMOTE_PAT), so merging it is just a status-check wait plus your own
+# click - pick "Create a merge commit" there, not squash, so the history actually unifies instead
+# of just converging in content (see the one-time ruleset change that made that option available).
+#
 # IMPORTANT: tags/PRs created with the default GITHUB_TOKEN do not themselves trigger other
 # workflows (GitHub's anti-recursion safeguard), so the tag-push step below needs a real PAT
 # (repository secret PROMOTE_PAT, minimally scoped to Contents: write + Pull requests: write on
@@ -42,7 +50,7 @@ jobs:
             personal)    prefix="personal/v";    next="docs" ;;
             docs)        prefix="docs/v";        next="integration" ;;
             integration) prefix="integration/v"; next="main" ;;
-            main)        prefix="v";             next="" ;;
+            main)        prefix="v";             next="develop" ;;
             *) echo "::error::Unexpected base_ref '${{ github.base_ref }}'" >&2; exit 1 ;;
           esac
           tag="${prefix}$(date +%Y.%m.%d).${{ github.run_number }}"
@@ -61,8 +69,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PROMOTE_PAT }}
         run: |
+          # The rolling promotion PRs (personal->docs, docs->integration, integration->main) stay
+          # open with head == this branch, so they just pick up new commits on their own - creating
+          # one when it already exists is expected here, not an error.
           gh pr create \
             --base "${{ steps.vars.outputs.next }}" \
             --head "${{ github.base_ref }}" \
             --title "Promote ${{ github.base_ref }} → ${{ steps.vars.outputs.next }}" \
-            --body "Automated promotion PR, opened after \`${{ github.base_ref }}\` was tagged \`${{ steps.vars.outputs.tag }}\`."
+            --body "Automated promotion PR, opened after \`${{ github.base_ref }}\` was tagged \`${{ steps.vars.outputs.tag }}\`." \
+            || echo "::notice::A PR for ${{ github.base_ref }} -> ${{ steps.vars.outputs.next }} is already open, nothing to do."
