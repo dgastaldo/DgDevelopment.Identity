@@ -14,7 +14,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.15" />
     <PackageReference Include="Microsoft.JSInterop" Version="10.0.15" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.16" />
     <!-- Direct pin, not otherwise used here: Microsoft.AspNetCore.Components.Web pulls in 10.0.15
          transitively, which has a known high severity vulnerability
          (https://github.com/advisories/GHSA-rqwp-67g9-2w53). Remove once Components.Web itself
