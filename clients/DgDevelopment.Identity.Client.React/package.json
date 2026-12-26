@@ -22,7 +22,7 @@
     "@types/jest": "^30.0.0",
     "@types/react": "^19.3.4",
     "jest": "^30.5.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "minimatch": "^11.0.10",
