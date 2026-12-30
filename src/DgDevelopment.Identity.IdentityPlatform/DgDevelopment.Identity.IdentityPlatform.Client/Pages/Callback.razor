@@ -49,6 +49,7 @@
         {
             _error = ex.ToString();
             await Console.Error.WriteLineAsync($"Login failed: {ex}").ConfigureAwait(false);
+            StateHasChanged();
             return;
         }
 
