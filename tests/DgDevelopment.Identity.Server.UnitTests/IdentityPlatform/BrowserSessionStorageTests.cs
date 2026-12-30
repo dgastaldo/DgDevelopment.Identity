@@ -45,7 +45,9 @@ public sealed class BrowserSessionStorageTests
     {
         var storage = new BrowserSessionStorage(new FakeJSRuntime(throws: PrerenderingException()));
 
-        await storage.SetItemAsync("key", "value"); // does not throw
+        var exception = await Record.ExceptionAsync(() => storage.SetItemAsync("key", "value"));
+
+        Assert.Null(exception);
     }
 
     [Fact]
@@ -53,7 +55,9 @@ public sealed class BrowserSessionStorageTests
     {
         var storage = new BrowserSessionStorage(new FakeJSRuntime(throws: PrerenderingException()));
 
-        await storage.RemoveItemAsync("key"); // does not throw
+        var exception = await Record.ExceptionAsync(() => storage.RemoveItemAsync("key"));
+
+        Assert.Null(exception);
     }
 
     [Fact]
@@ -81,6 +85,6 @@ public sealed class BrowserSessionStorageTests
     {
         var storage = new BrowserSessionStorage(new FakeJSRuntime(throws: new InvalidOperationException("some other failure")));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => storage.GetItemAsync<string>("key").AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => storage.GetItemAsync<string>("key"));
     }
 }
