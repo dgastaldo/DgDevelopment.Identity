@@ -40,6 +40,8 @@ public sealed class BrowserSessionStorage : ISessionStorageService
         }
         catch (InvalidOperationException ex) when (IsPrerendering(ex))
         {
+            // Same prerendering race as GetItemAsync - nothing to write to yet, and the
+            // interactive render that follows doesn't need the value to have been saved.
         }
     }
 
@@ -51,6 +53,7 @@ public sealed class BrowserSessionStorage : ISessionStorageService
         }
         catch (InvalidOperationException ex) when (IsPrerendering(ex))
         {
+            // Same prerendering race as GetItemAsync - nothing to remove yet.
         }
     }
 
