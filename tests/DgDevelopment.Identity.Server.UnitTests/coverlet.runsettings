@@ -16,14 +16,19 @@
      SessionStorageTokenStore - no IJSRuntime/HttpClient test harness exists for them yet, see
      01-pr-quality-gate.yml's sonar.coverage.exclusions) would otherwise read 0% and drag the
      aggregate down the same way the untested Server surface would without its own restriction
-     above. -->
+     above. The trailing "*" on BrowserSessionStorage is required (unlike the exact Data./Services.
+     entries below, whose methods aren't async): its three methods are async, so the actual
+     executable code coverlet needs to instrument lives in compiler-generated nested state-machine
+     types (BrowserSessionStorage+<GetItemAsync>d__2 and so on), not in the outer type itself - an
+     exact-name filter only matches the outer type and silently instruments none of them. -->
+
 <RunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>
       <DataCollector friendlyName="XPlat code coverage">
         <Configuration>
           <ExcludeByFile>**/Migrations/**/*.cs</ExcludeByFile>
-          <Include>[DgDevelopment.Identity.Application]*,[DgDevelopment.Identity.Domain]*,[DgDevelopment.Identity.Infrastructure]*,[DgDevelopment.Identity.OAuth]*,[DgDevelopment.Identity.Saml]*,[DgDevelopment.Identity.Client.Blazor]DgDevelopment.Identity.Client.Blazor.BrowserSessionStorage,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Commands.*,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Data.DbSeeder,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Data.SuperadminCredentialsWriter,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Services.CorsOriginCache</Include>
+          <Include>[DgDevelopment.Identity.Application]*,[DgDevelopment.Identity.Domain]*,[DgDevelopment.Identity.Infrastructure]*,[DgDevelopment.Identity.OAuth]*,[DgDevelopment.Identity.Saml]*,[DgDevelopment.Identity.Client.Blazor]DgDevelopment.Identity.Client.Blazor.BrowserSessionStorage*,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Commands.*,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Data.DbSeeder,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Data.SuperadminCredentialsWriter,[DgDevelopment.Identity.Server]DgDevelopment.Identity.Server.Services.CorsOriginCache</Include>
         </Configuration>
       </DataCollector>
     </DataCollectors>
