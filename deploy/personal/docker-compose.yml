@@ -121,6 +121,12 @@ services:
   # Certificates come entirely from the host's own step-ca process via TLS_CERTS_DIR; this
   # container never requests or renews anything itself. Not labeled for Watchtower: its own image
   # tag is pinned (nginx:alpine, not :latest), update it deliberately via this file instead.
+  #
+  # TLS_CERTS_DIR defaults to /tmp when unset (Option A - host nginx - deliberately leaves it
+  # unset, see README.md): an empty/missing value otherwise interpolates to a bare
+  # ":/etc/nginx/certs:ro" mount, which Compose rejects as an invalid volume spec before it gets
+  # anywhere near deciding which services to actually run - that broke every `compose pull` (and
+  # so every deploy) on an Option A host, not just this service.
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
@@ -129,7 +135,7 @@ services:
       - identity-platform
     volumes:
       - ./nginx/identity.conf:/etc/nginx/conf.d/default.conf:ro
-      - ${TLS_CERTS_DIR}:/etc/nginx/certs:ro
+      - ${TLS_CERTS_DIR:-/tmp}:/etc/nginx/certs:ro
     ports:
       - "443:443"
     networks:
